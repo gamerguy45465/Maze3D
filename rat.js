@@ -18,7 +18,7 @@ class Rat {
         mat4.translate(modelMatrix, modelMatrix, [this.x, this.y, 0]);
         mat4.rotate(modelMatrix, modelMatrix, (this.degrees * Math.PI / 180), [0, 0, 1]);
 
-        gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uModelMatrix"), false, modelMatrix);
+        gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uModelViewMatrix"), false, modelMatrix);
 
         const vertices = [.3, 0, -.2, .1, -.2, -.1];
         drawLineLoop(gl, shaderProgram, vertices);

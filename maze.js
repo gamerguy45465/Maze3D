@@ -1,4 +1,4 @@
-import { createBuffer, bindPositionBuffer, bindColorBuffer } from "./shapes.js";
+import { createBuffer, bindPositionBuffer, bindColorBuffer, storeQuad, drawUVVertices } from "./shapes.js";
 import { randomIntExclusive } from "./random.js";
 
 class Cell {
@@ -36,6 +36,7 @@ class Maze {
 
         this.lineVertexCount = 0;
         this.wallVertexCount = 0;
+        this.i = 0;
 
         this.buildGeometry();
     }
@@ -87,7 +88,27 @@ class Maze {
 
     addQuad(x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4, color) {
         // two triangles
-        const verts = [
+        let H = 1;
+        let u1 = 0; let v1 = H;
+        let u2 = H; let v2 = H;
+        let u3 = H; let v3 = 0;
+        let u4 = 0; let v4 = 0;
+        //storeQuad(this.wallVertices, x1, y1, z1, u1, v1, this.i, x2, y2, z2, u2, v2, this.i, x3, y3, z3, u3, v3, this.i, x4, y4, z4, u4, v4, this.i);
+        //storeQuad(this.wallColors, x1, y1, z1, u1, v1, this.i, x2, y2, z2, u2, v2, this.i, x3, y3, z3, u3, v3, this.i, x4, y4, z4, u4, v4, this.i)
+        storeQuad(this.wallVertices, x1, y1, z1, u1, v1, color, x2, y2, z2, u2, v2, color, x3, y3, z3, u3, v3, color, x4, y4, z4, u4, v4, color);
+
+        /*for (let i = 0; i < 3; i++) {
+            //this.wallColors.push(...color);
+            storeQuad(this.wallVertices, x1, y1, z1, u1, v1, i, x2, y2, z2, u2, v2, i, x3, y3, z3, u3, v3, i, x4, y4, z4, u4, v4, i);
+            //this.wallColors.push(i);
+        } */
+
+
+        //this.i++;
+
+
+        this.i %= 4;
+        /*const verts = [
             x1, y1, z1,
             x2, y2, z2,
             x3, y3, z3,
@@ -99,9 +120,7 @@ class Maze {
 
         this.wallVertices.push(...verts);
 
-        for (let i = 0; i < 6; i++) {
-            this.wallColors.push(...color);
-        }
+       */
     }
 
     buildGeometry() {
@@ -115,19 +134,23 @@ class Maze {
 
                 if (cell.left) {
                     this.addLine(x, y, x, y + 1);
-                    this.addQuad(x, y, 0, x, y + 1, 0, x, y + 1, 1, x, y, 1, [0, 1, 0, 1]);
+                    //this.addQuad(x, y, 0, x, y + 1, 0, x, y + 1, 1, x, y, 1, [0, 1, 0, 1]);
+                    this.addQuad(x, y, 0, x, y + 1, 0, x, y + 1, 1, x, y, 1, 0);
                 }
                 if (cell.bottom) {
                     this.addLine(x, y, x + 1, y);
-                    this.addQuad(x, y, 0, x + 1, y, 0, x + 1, y, 1, x, y, 1, [1, 1, 0, 1]);
+                    //this.addQuad(x, y, 0, x + 1, y, 0, x + 1, y, 1, x, y, 1, [1, 1, 0, 1]);
+                    this.addQuad(x, y, 0, x + 1, y, 0, x + 1, y, 1, x, y, 1, 1);
                 }
                 if (cell.right) {
                     this.addLine(x + 1, y, x + 1, y + 1);
-                    this.addQuad(x + 1, y, 0, x + 1, y + 1, 0, x + 1, y + 1, 1, x + 1, y, 1, [1, 0, 0, 1]);
+                    //this.addQuad(x + 1, y, 0, x + 1, y + 1, 0, x + 1, y + 1, 1, x + 1, y, 1, [1, 0, 0, 1]);
+                    this.addQuad(x + 1, y, 0, x + 1, y + 1, 0, x + 1, y + 1, 1, x + 1, y, 1, 2);
                 }
                 if (cell.top) {
                     this.addLine(x, y + 1, x + 1, y + 1);
-                    this.addQuad(x, y + 1, 0, x + 1, y + 1, 0, x + 1, y + 1, 1, x, y + 1, 1, [0, 0, 1, 1]);
+                    //this.addQuad(x, y + 1, 0, x + 1, y + 1, 0, x + 1, y + 1, 1, x, y + 1, 1, [0, 0, 1, 1]);
+                    this.addQuad(x, y + 1, 0, x + 1, y + 1, 0, x + 1, y + 1, 1, x, y + 1, 1, -1);
                 }
             }
         }
@@ -148,14 +171,20 @@ class Maze {
         this.initBuffers(gl);
 
         const modelMatrix = mat4.create();
-        gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uModelMatrix"), false, modelMatrix);
+        gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uModelViewMatrix"), false, modelMatrix);
 
         const TOP_VIEW = 0;
 
         if (currentView === TOP_VIEW) {
+            //drawUVVertices(gl, shaderProgram, this.wallVertices, gl.TRIANGLES);
+            //drawUVVertices(gl, shaderProgram, this.lineVertices, gl.LINES);
+            //drawUVVertices(gl, shaderProgram, this.wallVertices, gl.TRIANGLES);
+
+
+
             bindPositionBuffer(gl, shaderProgram, this.lineBuffer, 3);
 
-            const colorAttribLocation = gl.getAttribLocation(shaderProgram, 'vertColor');
+            const colorAttribLocation = gl.getAttribLocation(shaderProgram, 'vertUV');
             if (colorAttribLocation !== -1) {
                 gl.disableVertexAttribArray(colorAttribLocation);
                 gl.vertexAttrib4f(colorAttribLocation, 0, 0, 1, 1);
@@ -163,9 +192,46 @@ class Maze {
 
             gl.drawArrays(gl.LINES, 0, this.lineVertexCount);
         } else {
-            bindPositionBuffer(gl, shaderProgram, this.wallVertexBuffer, 3);
-            bindColorBuffer(gl, shaderProgram, this.wallColorBuffer);
-            gl.drawArrays(gl.TRIANGLES, 0, this.wallVertexCount);
+            drawUVVertices(gl, shaderProgram, this.wallVertices, gl.TRIANGLES);
+            //bindPositionBuffer(gl, shaderProgram, this.wallVertexBuffer, 3);
+            /*gl.bindBuffer(gl.ARRAY_BUFFER, this.wallVertexBuffer);
+            const positionAttribLocation = gl.getAttribLocation(shaderProgram, 'vertPosition');
+            gl.vertexAttribPointer(positionAttribLocation,
+                3,
+                gl.FLOAT,
+                false,
+                6 * Float32Array.BYTES_PER_ELEMENT,
+                0);
+            gl.enableVertexAttribArray(positionAttribLocation);
+            //bindColorBuffer(gl, shaderProgram, this.wallColorBuffer);
+
+            const colorAttribLocation = gl.getAttribLocation(shaderProgram, 'vertUV');
+            if (colorAttribLocation === -1) return;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.wallColorBuffer);
+            gl.vertexAttribPointer(
+                colorAttribLocation,
+                4,
+                gl.FLOAT,
+                false,
+                6 * Float32Array.BYTES_PER_ELEMENT,
+                3 * Float32Array.BYTES_PER_ELEMENT);
+            gl.enableVertexAttribArray(colorAttribLocation);
+
+
+
+            const indexAttribLocation = gl.getAttribLocation(shaderProgram, 'vertIndex');
+            gl.vertexAttribPointer(
+                indexAttribLocation, // Attribute location
+                1, // Number of elements per attribute
+                gl.FLOAT, // Type of elements
+                false,
+                6 * Float32Array.BYTES_PER_ELEMENT, // Size of an individual vertex
+                5 * Float32Array.BYTES_PER_ELEMENT // Offset from the beginning of a single vertex to this attribute
+            );
+            gl.enableVertexAttribArray(indexAttribLocation);
+
+
+            gl.drawArrays(gl.TRIANGLES, 0, this.wallVertexCount / (3 + 2 + 1)); */
         }
     }
 

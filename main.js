@@ -18,12 +18,41 @@ async function main() {
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
 	gl.enable(gl.DEPTH_TEST);
-	gl.depthFunc(gl.LESS);
+	gl.depthFunc(gl.LEQUAL);
 
 	//
 	// Create shaders
 	// 
 	const shaderProgram3d = initShaderProgram(gl, await (await fetch("vertex3d.glsl")).text(), await (await fetch("fragment3d.glsl")).text());
+
+
+
+	const textureFileNames = ["./matt_damon.jpg", "./stupid_people.jpg", "./flat_earth.jpg"];
+
+
+	// Load a texture and move it to the gpu
+	let textureImageUnit = 0; // which texture slot to use, 0 through 31
+	for (textureImageUnit = 0; textureImageUnit < textureFileNames.length; textureImageUnit++) {
+		loadTexture(gl, shaderProgram3d, textureFileNames[textureImageUnit], textureImageUnit);
+	}
+
+
+	gl.activeTexture(gl.TEXTURE0 + textureImageUnit);
+
+
+	const defaultColorUniformLocation = gl.getUniformLocation(shaderProgram3d, "uDefaultColor");
+	const defaultColor = [1, 0, 1, 1];
+	gl.uniform4fv(
+		defaultColorUniformLocation,
+		defaultColor
+	);
+
+
+	let physicalToCSSPixelsRatio = window.devicePixelRatio; // Do this for no pixelation. Comment out for better speed.
+	canvas.width = canvas.clientWidth * physicalToCSSPixelsRatio;
+	canvas.height = canvas.clientHeight * physicalToCSSPixelsRatio;
+	gl.viewport(0, 0, canvas.width, canvas.height);
+
 
 	//
 	// Create content to display
@@ -101,11 +130,17 @@ async function main() {
 		previousTime = currentTime;
 
 		// setup the ProjectionViewMatrix, which combines the PtojectionMatrix and the ViewMatrix
-		let physicalToCSSPixelsRatio = 1;
+		/*let physicalToCSSPixelsRatio = 1;
 		physicalToCSSPixelsRatio = window.devicePixelRatio; // Do this for no pixelation. Comment out for better speed.
 		canvas.width = canvas.clientWidth * physicalToCSSPixelsRatio;
 		canvas.height = canvas.clientHeight * physicalToCSSPixelsRatio;
-		gl.viewport(0, 0, canvas.width, canvas.height); // (left, bottom, width, height)
+		gl.viewport(0, 0, canvas.width, canvas.height); // (left, bottom, width, height) */
+
+
+		let physicalToCSSPixelsRatio = window.devicePixelRatio; // Do this for no pixelation. Comment out for better speed.
+		canvas.width = canvas.clientWidth * physicalToCSSPixelsRatio;
+		canvas.height = canvas.clientHeight * physicalToCSSPixelsRatio;
+		gl.viewport(0, 0, canvas.width, canvas.height);
 
 
 		// Update the rat
@@ -128,6 +163,15 @@ async function main() {
 
 		// draw everything
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+		// Load an identity modelview matrix onto the shader for the three textured tiles:
+		const modelViewMatrixUniformLocation = gl.getUniformLocation(shaderProgram3d, "uModelViewMatrix");
+		const identityMatrix = mat4.create();
+		gl.uniformMatrix4fv(modelViewMatrixUniformLocation, false, identityMatrix);
+
+
+
+
 		m.draw(gl, shaderProgram3d, currentView);
 		r.draw(gl, shaderProgram3d);
 
@@ -155,7 +199,7 @@ function setTopView(gl, shaderProgram, xlow, xhigh, ylow, yhigh, canvasAspect) {
 		const yhighNew = ymid + newHeight / 2;
 		mat4.ortho(projectionViewMatrix, xlow, xhigh, ylowNew, yhighNew, -1, 1);
 	}
-	gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uProjectionViewMatrix"), false, projectionViewMatrix);
+	gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uProjectionMatrix"), false, projectionViewMatrix);
 }
 
 function setObservationView(gl, shaderProgram, COLUMNS, ROWS, canvasAspect) {
@@ -172,7 +216,7 @@ function setObservationView(gl, shaderProgram, COLUMNS, ROWS, canvasAspect) {
 	mat4.lookAt(lookAtMatrix, eye, at, up);
 	mat4.multiply(projectionViewMatrix, projectionViewMatrix, lookAtMatrix);
 
-	gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uProjectionViewMatrix"), false, projectionViewMatrix);
+	gl.uniformMatrix4fv(gl.getUniformLocation(shaderProgram, "uProjectionMatrix"), false, projectionViewMatrix);
 
 }
 
@@ -198,9 +242,60 @@ function setRatsView(gl, shaderProgram, COLUMNS, ROWS, canvasAspect, rat) {
 	mat4.multiply(projectionViewMatrix, projectionViewMatrix, lookAtMatrix);
 
 	gl.uniformMatrix4fv(
-		gl.getUniformLocation(shaderProgram, "uProjectionViewMatrix"),
+		gl.getUniformLocation(shaderProgram, "uProjectionMatrix"),
 		false,
 		projectionViewMatrix
 	);
+}
+
+
+
+
+
+function loadTexture(gl, shaderProgram, objTextureFileName, textureImageUnit, tempColor = [0, 0, 1, 1]) {
+	gl.activeTexture(gl.TEXTURE0 + textureImageUnit); // Specify which of our 32 texture slots we are talking to
+	const textureObject = gl.createTexture(); // make a new texture object
+	gl.bindTexture(gl.TEXTURE_2D, textureObject);   // Every textureImageUnit has 2 targets, gl.TEXTURE_2D and a 3D one.
+	// The above line tells GL that the currently used slot (textureImageUnit) at the specified target (2D) is assigned to the given textureObject.
+	gl.uniform1i(gl.getUniformLocation(shaderProgram, "uTexture" + textureImageUnit.toString()), textureImageUnit);
+
+	// Fill our textureObject with a 1x1 pixel of color tempColor, while waiting for the real image data to load
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(tempColor));
+
+	const image = new Image(); // make an empty javascript image.
+	image.src = objTextureFileName;
+	image.onload = function () { // this callback will get called when the command "image.src = " below has finished loading
+		gl.bindTexture(gl.TEXTURE_2D, textureObject); // remember I'm talking to YOU, Mr. textureObject! (since the current texture may have got changed in the elapsed time.)
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image); // fill the reserved textureObject slot with the real image.
+
+		// Check if the image is a power of 2 in both dimensions.
+		/*if (isPowerOf2(image.width) && isPowerOf2(image.height)) {
+			// Yes, it's a power of 2. Generate mips.
+			gl.generateMipmap(gl.TEXTURE_2D); // This makes texture mapping look better.  Texture images should be powers of 2 in size.
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+		} else {
+			// No, it's not a power of 2. Turn off mips and set wrapping to clamp to edge
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); // gl.CLAMP_TO_EDGE, gl.REPEAT, or gl.MIRRORED_REPEAT
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); // gl.LINEAR or gl.NEAREST or gl.LINEAR_MIPMAP_LINEAR
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); // gl.LINEAR or gl.NEAREST
+		} */
+
+		if (isPowerOf2(image.width) && isPowerOf2(image.height)) {
+			gl.generateMipmap(gl.TEXTURE_2D);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+		} else {
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		}
+	};
+
+	return textureObject; // the calling code probably doesn't need this return value because everything is already set up.
+}
+
+function isPowerOf2(value) {
+	return (value & (value - 1)) === 0;
 }
 
